@@ -22,7 +22,7 @@
     "express-rate-limit": "^8.7.6",
     "lucos_aithne_jsclient": "^1.1.2",
     "lucos_navbar": "^2.3.2",
-    "lucos_time_component": "^2.1.106",
+    "lucos_time_component": "^2.1.107",
     "mustache-express": "^1.3.2",
     "uuid": "^14.0.3",
     "webpack-cli": "^7.3.3",
