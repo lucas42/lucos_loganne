@@ -33,3 +33,10 @@ const server = app.listen(port, function () {
 });
 
 websocketStartup(server, app, auth.verifySessionToken);
+
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    filesystemState.flush();
+    process.exit(0);
+  });
+}
