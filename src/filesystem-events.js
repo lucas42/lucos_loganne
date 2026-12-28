@@ -23,17 +23,18 @@ try {
  * main thread, starving inbound HTTP handlers and producing the 33 % inbound
  * 499 rate observed in lucas42/lucos_loganne#485.
  *
- * Throttling to one write per second caps that overhead at ~10 % even with the
- * largest events.json (10 000 events at retention ceiling). Worst-case data
- * loss on crash extends from "between accept and async writeFile callback" to
- * "up to SAVE_THROTTLE_MS after the most recent state change" — acceptable
- * given the inbound contract is already fire-and-forget.
+ * Each write rewrites the whole file, so one a second cost up to 24 MB/s of
+ * disk writes under a steady stream of events (lucas42/lucos_loganne#651).
+ * Worst-case data loss on a crash is up to SAVE_THROTTLE_MS of state changes —
+ * acceptable given the inbound contract is already fire-and-forget.  A normal
+ * shutdown loses nothing, as flush() is called first.
  */
-export const SAVE_THROTTLE_MS = 1000;
+export const SAVE_THROTTLE_MS = 30000;
 
 let pendingEvents = null; // most recent events reference awaiting a write
 let trailingTimer = null; // setTimeout handle for the trailing-edge save
 let lastWriteAt = 0;      // Date.now() of most recent write start
+let latestEvents = null;  // most recent events reference passed to save()
 
 function writeNow(events) {
 	lastWriteAt = Date.now();
@@ -53,6 +54,7 @@ function writeNow(events) {
  */
 export function save(events) {
 	pendingEvents = events;
+	latestEvents = events;
 	if (trailingTimer) return; // trailing save already scheduled
 	const sinceLast = Date.now() - lastWriteAt;
 	if (sinceLast >= SAVE_THROTTLE_MS) {
@@ -72,6 +74,21 @@ export function save(events) {
 }
 
 /**
+ * Synchronously write the latest events, for use just before the process exits.
+ * That includes events whose asynchronous write is still in progress, as exiting
+ * would cut it short.  Writes to a temporary file first, so that write can't
+ * interleave with this one.
+ */
+export function flush() {
+	clearTimeout(trailingTimer);
+	trailingTimer = null;
+	pendingEvents = null;
+	if (!latestEvents) return;
+	fs.writeFileSync(`${STATE_FILE}.tmp`, JSON.stringify(latestEvents));
+	fs.renameSync(`${STATE_FILE}.tmp`, STATE_FILE);
+}
+
+/**
  * Reset internal throttle state. Used only by tests — production code should
  * not need to call this.
  */
@@ -81,5 +98,6 @@ export function _resetThrottleForTests() {
 		trailingTimer = null;
 	}
 	pendingEvents = null;
+	latestEvents = null;
 	lastWriteAt = 0;
 }

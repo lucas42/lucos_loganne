@@ -10,7 +10,7 @@ process.env.STATE_DIR = TEST_STATE_DIR;
 // Seed a parseable (empty) events.json so the initial readFileSync succeeds.
 fs.writeFileSync(path.join(TEST_STATE_DIR, 'events.json'), '[]');
 
-const { save, SAVE_THROTTLE_MS, _resetThrottleForTests } = await import('../src/filesystem-events.js');
+const { save, flush, SAVE_THROTTLE_MS, _resetThrottleForTests } = await import('../src/filesystem-events.js');
 
 describe('filesystem-events save() throttle', () => {
 	let writeFileSpy;
@@ -91,6 +91,22 @@ describe('filesystem-events save() throttle', () => {
 		expect(writeFileSpy).toHaveBeenCalledTimes(2);
 		// Trailing write captured the most recent events ref
 		expect(JSON.parse(writeFileSpy.mock.calls[1][1])).toEqual(['e99']);
+	});
+
+	it('flush() writes the latest events while a trailing save is still pending', () => {
+		save(['a']);                 // leading edge (mocked, so nothing reaches disk)
+		save(['a', 'b']);            // trailing save scheduled
+		flush();
+		expect(JSON.parse(fs.readFileSync(path.join(TEST_STATE_DIR, 'events.json')))).toEqual(['a', 'b']);
+		jest.advanceTimersByTime(SAVE_THROTTLE_MS);
+		expect(writeFileSpy).toHaveBeenCalledTimes(1); // the trailing save was cancelled
+	});
+
+	it('flush() writes the latest events while their write is still in progress', () => {
+		writeFileSpy.mockImplementation(() => {}); // never completes
+		save(['c']);
+		flush();
+		expect(JSON.parse(fs.readFileSync(path.join(TEST_STATE_DIR, 'events.json')))).toEqual(['c']);
 	});
 
 	it('logs an error if fs.writeFile reports failure', () => {
