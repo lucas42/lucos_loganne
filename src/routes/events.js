@@ -59,6 +59,12 @@ router.post('/', (req, res) => {
 	// Check that the event data is valid
 	try {
 		event = validateEvent(req.body);
+		// Checked here rather than in validateEvent, which also loads stored events
+		for (const key of ["source", "type", "humanReadable"]) {
+			if (typeof event[key] !== 'string') throw `Field \`${key}\` must be a string`;
+		}
+		// Delivery records are only ever written by this server
+		delete event.webhooks;
 	} catch (validationError) {
 		return res
 			.status(400)
@@ -118,8 +124,10 @@ function trimEvents() {
  * Returns true if there were failed hooks to retry, false if there were none.
  */
 async function retryHooksForEvent(event, stateChange, webhooks) {
+	// Stored records aren't trusted to say where to send: only URLs currently configured for this type
+	const configured = webhooks?.eventConfig[event.type];
 	const failedHooks = Object.entries(event.webhooks?.all ?? {})
-		.filter(([, hook]) => hook.status === 'failure');
+		.filter(([hookUrl, hook]) => hook.status === 'failure' && Array.isArray(configured) && configured.includes(hookUrl));
 	if (failedHooks.length === 0) return false;
 
 	// Set all failed hooks to pending before retrying, and notify listeners

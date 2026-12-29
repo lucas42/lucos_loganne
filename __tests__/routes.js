@@ -21,6 +21,9 @@ afterEach(() => {
 	resetEventsGetRateLimit();
 	resetViewGetRateLimit();
 });
+// Retries only go to URLs which are configured for the event's type
+const retryConfig = (extra = {}) => new Webhooks({ ...extra, test: ['', '1', '2', '3'].map(n => `http://example.com/hook${n}`) });
+
 describe('Events Endpoint', () => {
 	it('should store a valid event', async () => {
 		const postRes = await request(app)
@@ -631,6 +634,8 @@ describe("Info Endpoint", () => {
 	});
 });
 describe("Retry webhooks endpoint", () => {
+	beforeEach(() => {app.webhooks = retryConfig()});
+
 	it('should return 404 for an unknown uuid', async () => {
 		const res = await request(app).post('/events/00000000-0000-0000-0000-000000000000/retry-webhooks');
 		expect(res.statusCode).toEqual(404);
@@ -667,7 +672,7 @@ describe("Retry webhooks endpoint", () => {
 		], false);
 
 		process.env.KEY_EXAMPLE = 'test-token-123';
-		app.webhooks = new Webhooks({ consumerTokens: { 'example.com': 'KEY_EXAMPLE' } });
+		app.webhooks = retryConfig({ consumerTokens: { 'example.com': 'KEY_EXAMPLE' } });
 
 		global.fetch = jest.fn().mockResolvedValue({ ok: true });
 
@@ -951,6 +956,8 @@ describe("Bearer Token Auth", () => {
 	});
 });
 describe("Bulk retry webhooks endpoint", () => {
+	beforeEach(() => {app.webhooks = retryConfig()});
+
 	it('should return 200 with retriedCount 0 when no events have failed webhooks', async () => {
 		initEvents([
 			{ source: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000001', webhooks: { status: 'success', all: { 'http://example.com/hook': { status: 'success' } } } },
@@ -984,7 +991,7 @@ describe("Bulk retry webhooks endpoint", () => {
 		], false);
 
 		process.env.KEY_EXAMPLE = 'test-token-456';
-		app.webhooks = new Webhooks({ consumerTokens: { 'example.com': 'KEY_EXAMPLE' } });
+		app.webhooks = retryConfig({ consumerTokens: { 'example.com': 'KEY_EXAMPLE' } });
 
 		global.fetch = jest.fn().mockResolvedValue({ ok: true });
 
@@ -1134,6 +1141,8 @@ describe("Automatic webhook retry", () => {
 });
 
 describe('Manual retry — attempt history', () => {
+	beforeEach(() => {app.webhooks = retryConfig()});
+
 	it('should append a success attempt to attempts[] and preserve the prior failure on per-event retry', async () => {
 		initEvents([
 			{
@@ -1370,5 +1379,47 @@ describe('Producers Endpoint', () => {
 		initProducers({ lucos_media_manager: ['trackAdded', 'trackDeleted'] });
 		const res = await request(app).get('/producers');
 		expect(res.body).toEqual({ lucos_media_manager: ['trackAdded', 'trackDeleted'] });
+	});
+});
+
+describe('Retrying stored delivery records', () => {
+	const uuid = 'a1000000-0000-4000-8000-000000000001';
+	const failure = () => ({ status: 'failure', attempts: [] });
+
+	for (const type of ['test', 'unconfigured', 'consumerTokens', 'toString']) {
+		it(`should only send to URLs configured for the event type (${type})`, async () => {
+			const originalFetch = global.fetch;
+			global.fetch = jest.fn().mockResolvedValue({ ok: true });
+			app.webhooks = retryConfig({ consumerTokens: {} });
+			initEvents([{ source: 'loganne_tests', type, humanReadable: 'stored', date: new Date(), uuid, webhooks: { status: 'failure', all: {
+				'http://elsewhere.invalid/': failure(),
+				'http://example.com/hook': failure(),
+			} } }]);
+			await request(app).post(`/events/${uuid}/retry-webhooks`);
+			expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(type === 'test' ? ['http://example.com/hook'] : []);
+			global.fetch = originalFetch;
+		});
+	}
+});
+
+describe('Event field validation', () => {
+	const valid = { source: 'loganne_tests', type: 'test', humanReadable: 'A test' };
+
+	for (const key of ['source', 'type', 'humanReadable']) {
+		it(`should reject a ${key} which isn't a string`, async () => {
+			for (const value of [{ toString: 1 }, ['a'], 1, true]) {
+				const res = await request(app).post('/events').send({ ...valid, [key]: value });
+				expect(res.statusCode).toEqual(400);
+			}
+			expect((await request(app).get('/events')).body).toEqual([]);
+		});
+	}
+
+	it('should discard webhooks supplied by the client', async () => {
+		const webhooks = { status: 'failure', all: { 'http://example.invalid/': { status: 'failure', attempts: [] } } };
+		const res = await request(app).post('/events').send({ ...valid, webhooks });
+		expect(res.statusCode).toEqual(202);
+		const [event] = (await request(app).get('/events')).body;
+		expect(event.webhooks?.all?.['http://example.invalid/']).toBeUndefined();
 	});
 });
