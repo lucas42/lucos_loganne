@@ -637,13 +637,12 @@ describe('listAllSystems', () => {
 		});
 		expect(wh.listAllSystems()).toEqual([]);
 	});
-	it('returns all six systems from the real webhooks-config.json', () => {
+	it('returns all five systems from the real webhooks-config.json', () => {
 		const config = JSON.parse(fs.readFileSync('src/webhooks-config.json', 'utf-8'));
 		const wh = new Webhooks(config);
 		expect(wh.listAllSystems()).toEqual([
 			'lucos_arachne',
 			'lucos_media_manager',
-			'lucos_media_metadata_api',
 			'lucos_media_weightings',
 			'lucos_monitoring',
 			'lucos_photos',
