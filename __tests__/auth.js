@@ -121,7 +121,7 @@ describe('middleware — Bearer path', () => {
 	const ORIG_CLIENT_KEYS = process.env.CLIENT_KEYS;
 
 	beforeEach(() => {
-		process.env.CLIENT_KEYS = 'svc-a=valid-machine-token;svc-b=another-token';
+		process.env.CLIENT_KEYS = 'svc-a:production=valid-machine-token;svc-b:development=another-token';
 	});
 
 	afterEach(() => {
@@ -165,6 +165,80 @@ describe('middleware — Bearer path', () => {
 		const next = jest.fn();
 		await middleware(req, res, next);
 		expect(next).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('middleware — CLIENT_KEYS scopes and parsing', () => {
+	const ORIG_CLIENT_KEYS = process.env.CLIENT_KEYS;
+	let warn;
+
+	beforeEach(() => {
+		warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+		process.env.CLIENT_KEYS = [
+			'plain:production=plain-key',
+			'reader:production=reader-key|loganne:use',
+			'both:production=both-key|loganne:write,loganne:use',
+			'writer:production=writer-key|loganne:write',
+			'none:production=none-key|',
+			'no-environment=odd-key',
+			'empty:production=',
+			'empty-scoped:production=|loganne:use',
+			'junk',
+		].join(';');
+	});
+
+	afterEach(() => {
+		warn.mockRestore();
+		if (ORIG_CLIENT_KEYS === undefined) { delete process.env.CLIENT_KEYS; } else { process.env.CLIENT_KEYS = ORIG_CLIENT_KEYS; }
+	});
+
+	async function request(token, { middleware } = makeAuth()) {
+		const res = makeRes();
+		const next = jest.fn();
+		await middleware(makeReq({ authorization: `Bearer ${token}` }), res, next);
+		return { res, next };
+	}
+
+	test.each([
+		['plain-key', 'plain', []],
+		['reader-key', 'reader', ['loganne:use']],
+		['both-key', 'both', ['loganne:write', 'loganne:use']],
+	])('%s is allowed, and the client is passed on', async (token, system, scopes) => {
+		const { res, next } = await request(token);
+		expect(next).toHaveBeenCalledTimes(1);
+		expect(res.auth_client).toEqual({ system, environment: 'production', scopes });
+	});
+
+	test.each(['writer-key', 'none-key'])('%s lacks the scope → 403', async token => {
+		const { res, next } = await request(token);
+		expect(next).not.toHaveBeenCalled();
+		expect(res.status).toHaveBeenCalledWith(403);
+	});
+
+	test.each([
+		'writer-key|loganne:write',
+		'writer-key|loganne:use',
+		'plain-key|loganne:write',
+		'plain-key|',
+		'plain-ke',
+		'plain-keys',
+		'plain:production=plain-key',
+		'odd-key',
+		'junk',
+		'',
+		'|loganne:use',
+	])('%j is not exactly a key → 401', async token => {
+		const { res, next } = await request(token);
+		expect(next).not.toHaveBeenCalled();
+		expect(res.status).toHaveBeenCalledWith(401);
+	});
+
+	test('malformed entries are warned about once, without their contents', async () => {
+		const auth = makeAuth();
+		await request('plain-key', auth);
+		await request('plain-key', auth);
+		expect(warn.mock.calls.map(([, position]) => position)).toEqual([6, 7, 8, 9]);
+		expect(JSON.stringify(warn.mock.calls)).not.toMatch(/odd-key|junk|empty/);
 	});
 });
 
