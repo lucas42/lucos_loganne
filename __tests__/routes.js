@@ -894,6 +894,7 @@ describe("Bearer Token Auth", () => {
 	const TEST_API_KEY = 'test-secret-key-12345';
 	beforeEach(() => {
 		authApp = getApp('./src');
+		process.env.CLIENT_KEYS = `lucos_test:development=${TEST_API_KEY}`;
 		// Only the Bearer path and the no-cookie redirect are exercised here — neither
 		// reaches aithne's verifier, so a sentinel that throws if called is safe
 		// (construction-time-only _verifyFn injection, lucas42/lucos_aithne_jsclient#7/lucas42/lucos#268).
@@ -902,7 +903,6 @@ describe("Bearer Token Auth", () => {
 			_verifyFn: () => { throw new Error('Test: real verifier should not be called'); },
 		});
 		authApp.auth = auth.middleware;
-		process.env.CLIENT_KEYS = `lucos_test:development=${TEST_API_KEY}`;
 		initEvents([], false);
 	});
 	afterEach(() => {

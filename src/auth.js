@@ -49,16 +49,10 @@ function parseClientKeys(clientKeys) {
 export function createAuthMiddleware(config) {
 	const aithne = createAithneClient(config);
 
-	// Only re-parsed when the value changes, so each warning is logged once
-	let parsedFrom, clientKeyEntries;
+	const clientKeyEntries = parseClientKeys(process.env.CLIENT_KEYS || '');
 	function findClientKey(token) {
-		const clientKeys = process.env.CLIENT_KEYS || '';
-		if (clientKeys !== parsedFrom) {
-			clientKeyEntries = parseClientKeys(clientKeys);
-			parsedFrom = clientKeys;
-		}
 		const tokenHash = hashKey(token);
-		return clientKeyEntries.filter(entry => timingSafeEqual(entry.keyHash, tokenHash))[0];
+		return clientKeyEntries.find(entry => timingSafeEqual(entry.keyHash, tokenHash));
 	}
 
 	/**
