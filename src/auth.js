@@ -1,9 +1,35 @@
+import { createHash, timingSafeEqual } from 'crypto';
 import { createAithneClient } from 'lucos_aithne_jsclient';
 
 const AITHNE_ORIGIN = process.env.AITHNE_ORIGIN ?? 'https://aithne.l42.eu';
 export { AITHNE_ORIGIN };
 
 const REQUIRED_SCOPE = 'loganne:use';
+
+const hashKey = key => createHash('sha256').update(key).digest();
+
+/**
+ * Parse CLIENT_KEYS: semicolon-separated `system:environment=key` entries,
+ * each optionally followed by `|scope1,scope2`.
+ */
+function parseClientKeys(clientKeys) {
+	return clientKeys.split(';').filter(Boolean).flatMap((entry, index) => {
+		const match = entry.match(/^([^:=|]+):([^:=|]+)=([^|]+)(\|.*)?$/);
+		if (!match) {
+			// Identified by position, as any part of the entry could be the key
+			console.warn('Skipping malformed CLIENT_KEYS entry at position %d', index + 1);
+			return [];
+		}
+		const [, system, environment, key, scopeList] = match;
+		return [{
+			system,
+			environment,
+			keyHash: hashKey(key),
+			// null means unscoped; an empty list is scoped to nothing
+			scopes: scopeList === undefined ? null : scopeList.slice(1).split(',').filter(Boolean),
+		}];
+	});
+}
 
 /**
  * Build this service's session-auth functions, closing over a single
@@ -22,6 +48,12 @@ const REQUIRED_SCOPE = 'loganne:use';
  */
 export function createAuthMiddleware(config) {
 	const aithne = createAithneClient(config);
+
+	const clientKeyEntries = parseClientKeys(process.env.CLIENT_KEYS || '');
+	function findClientKey(token) {
+		const tokenHash = hashKey(token);
+		return clientKeyEntries.find(entry => timingSafeEqual(entry.keyHash, tokenHash));
+	}
 
 	/**
 	 * Verify the aithne_session JWT from a cookie header string.
@@ -51,10 +83,9 @@ export function createAuthMiddleware(config) {
 	 *
 	 * Two top-level paths:
 	 *
-	 * 1. Bearer / CLIENT_KEYS (machine clients) — unchanged. Validates the token
-	 *    against the CLIENT_KEYS env var. Returns 401 on failure; never reads
-	 *    cookies or touches aithne — out of scope for this migration
-	 *    (lucas42/lucos_loganne#565: this issue is only about the human login path).
+	 * 1. Bearer / CLIENT_KEYS (machine clients). 401 if the token isn't a known
+	 *    key; 403 if the key has scopes which don't include loganne:use. Never
+	 *    reads cookies or touches aithne.
 	 *
 	 * 2. Cookie / session (human browser clients) — three-branch pattern per
 	 *    consumer-migration-guide C2:
@@ -68,25 +99,22 @@ export function createAuthMiddleware(config) {
 	async function middleware(req, res, next) {
 
 		// ── Bearer / machine path ─────────────────────────────────────────────
-		// This path is unchanged and client-independent. Machine clients send
-		// Authorization: Bearer <key>. The key is validated against the
-		// CLIENT_KEYS env var (semicolon-separated name=value pairs). Only the
-		// cookie/session branch below is migrated to aithne.
 		const authHeader = req.headers.authorization;
 		if (authHeader && authHeader.startsWith('Bearer ')) {
-			const token = authHeader.slice(7);
-			const clientKeysStr = process.env.CLIENT_KEYS || '';
-			const validKeys = new Set(
-				clientKeysStr.split(';').filter(entry => entry.includes('=')).map(entry => entry.split('=').slice(1).join('='))
-			);
-			if (validKeys.has(token)) {
-				return next();
-			} else {
+			const client = findClientKey(authHeader.slice(7));
+			if (!client) {
 				return res.status(401)
 					.setHeader('Content-Type', 'text/plain')
 					.setHeader('WWW-Authenticate', 'Bearer')
 					.send('Unauthorized\n');
 			}
+			if (client.scopes && !client.scopes.includes(REQUIRED_SCOPE)) {
+				return res.status(403)
+					.setHeader('Content-Type', 'text/plain')
+					.send(`Forbidden: this requires the ${REQUIRED_SCOPE} scope\n`);
+			}
+			res.auth_client = { system: client.system, environment: client.environment, scopes: client.scopes ?? [] };
+			return next();
 		}
 
 		// ── Cookie / session path ─────────────────────────────────────────────
