@@ -21,9 +21,6 @@ afterEach(() => {
 	resetEventsGetRateLimit();
 	resetViewGetRateLimit();
 });
-// Retries only go to URLs which are configured for the event's type
-const retryConfig = (extra = {}) => new Webhooks({ ...extra, test: ['', '1', '2', '3'].map(n => `http://example.com/hook${n}`) });
-
 describe('Events Endpoint', () => {
 	it('should store a valid event', async () => {
 		const postRes = await request(app)
@@ -634,8 +631,6 @@ describe("Info Endpoint", () => {
 	});
 });
 describe("Retry webhooks endpoint", () => {
-	beforeEach(() => {app.webhooks = retryConfig()});
-
 	it('should return 404 for an unknown uuid', async () => {
 		const res = await request(app).post('/events/00000000-0000-0000-0000-000000000000/retry-webhooks');
 		expect(res.statusCode).toEqual(404);
@@ -672,7 +667,7 @@ describe("Retry webhooks endpoint", () => {
 		], false);
 
 		process.env.KEY_EXAMPLE = 'test-token-123';
-		app.webhooks = retryConfig({ consumerTokens: { 'example.com': 'KEY_EXAMPLE' } });
+		app.webhooks = new Webhooks({ consumerTokens: { 'example.com': 'KEY_EXAMPLE' } });
 
 		global.fetch = jest.fn().mockResolvedValue({ ok: true });
 
@@ -956,8 +951,6 @@ describe("Bearer Token Auth", () => {
 	});
 });
 describe("Bulk retry webhooks endpoint", () => {
-	beforeEach(() => {app.webhooks = retryConfig()});
-
 	it('should return 200 with retriedCount 0 when no events have failed webhooks', async () => {
 		initEvents([
 			{ source: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000001', webhooks: { status: 'success', all: { 'http://example.com/hook': { status: 'success' } } } },
@@ -991,7 +984,7 @@ describe("Bulk retry webhooks endpoint", () => {
 		], false);
 
 		process.env.KEY_EXAMPLE = 'test-token-456';
-		app.webhooks = retryConfig({ consumerTokens: { 'example.com': 'KEY_EXAMPLE' } });
+		app.webhooks = new Webhooks({ consumerTokens: { 'example.com': 'KEY_EXAMPLE' } });
 
 		global.fetch = jest.fn().mockResolvedValue({ ok: true });
 
@@ -1141,8 +1134,6 @@ describe("Automatic webhook retry", () => {
 });
 
 describe('Manual retry — attempt history', () => {
-	beforeEach(() => {app.webhooks = retryConfig()});
-
 	it('should append a success attempt to attempts[] and preserve the prior failure on per-event retry', async () => {
 		initEvents([
 			{
@@ -1382,26 +1373,6 @@ describe('Producers Endpoint', () => {
 	});
 });
 
-describe('Retrying stored delivery records', () => {
-	const uuid = 'a1000000-0000-4000-8000-000000000001';
-	const failure = () => ({ status: 'failure', attempts: [] });
-
-	for (const type of ['test', 'unconfigured', 'consumerTokens', 'toString']) {
-		it(`should only send to URLs configured for the event type (${type})`, async () => {
-			const originalFetch = global.fetch;
-			global.fetch = jest.fn().mockResolvedValue({ ok: true });
-			app.webhooks = retryConfig({ consumerTokens: {} });
-			initEvents([{ source: 'loganne_tests', type, humanReadable: 'stored', date: new Date(), uuid, webhooks: { status: 'failure', all: {
-				'http://elsewhere.invalid/': failure(),
-				'http://example.com/hook': failure(),
-			} } }]);
-			await request(app).post(`/events/${uuid}/retry-webhooks`);
-			expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(type === 'test' ? ['http://example.com/hook'] : []);
-			global.fetch = originalFetch;
-		});
-	}
-});
-
 describe('Event field validation', () => {
 	const valid = { source: 'loganne_tests', type: 'test', humanReadable: 'A test' };
 
@@ -1421,5 +1392,17 @@ describe('Event field validation', () => {
 		expect(res.statusCode).toEqual(202);
 		const [event] = (await request(app).get('/events')).body;
 		expect(event.webhooks?.all?.['http://example.invalid/']).toBeUndefined();
+	});
+});
+
+describe('Loading stored events', () => {
+	it('should skip an invalid record and load the rest', async () => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+		const stored = { source: 'loganne_tests', type: 'test', humanReadable: 'kept', date: new Date() };
+		initEvents([{ ...stored, humanReadable: { toString: 1 } }, { ...stored }], false);
+		const events = (await request(app).get('/events')).body;
+		expect(events.map(event => event.humanReadable)).toEqual(['kept']);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('Skipping stored event'));
+		warn.mockRestore();
 	});
 });

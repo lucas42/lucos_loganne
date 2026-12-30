@@ -61,6 +61,7 @@ export function validateEvent(event) {
 	if (!event || Object.keys(event).length === 0) throw "No JSON found in POST body";
 	for (const key of ["source", "type", "humanReadable"]) {
 		if (!event[key]) throw `Field \`${key}\` not found in event data`;
+		if (typeof event[key] !== 'string') throw `Field \`${key}\` must be a string`;
 	}
 	if ('date' in event) {
 		eventDate = new Date(event.date);
