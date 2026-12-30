@@ -59,6 +59,8 @@ router.post('/', (req, res) => {
 	// Check that the event data is valid
 	try {
 		event = validateEvent(req.body);
+		// Delivery records are only ever written by this server
+		delete event.webhooks;
 	} catch (validationError) {
 		return res
 			.status(400)
@@ -320,9 +322,15 @@ export function initEvents(newEvents, warn=true) {
 	if (warn && events.length > 0) {
 		console.warn(`Loading events from filesystem after events have been added - overwriting ${events.length} events`);
 	}
-	events = newEvents.map(raw => {
-		const event = validateEvent(raw);
-		migrateWebhookShape(event);
-		return event;
+	// One bad record shouldn't stop the rest from loading
+	events = newEvents.flatMap(raw => {
+		try {
+			const event = validateEvent(raw);
+			migrateWebhookShape(event);
+			return [event];
+		} catch (validationError) {
+			console.warn(`Skipping stored event ${raw?.uuid}: ${validationError}`);
+			return [];
+		}
 	});
 }

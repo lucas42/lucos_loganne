@@ -1372,3 +1372,37 @@ describe('Producers Endpoint', () => {
 		expect(res.body).toEqual({ lucos_media_manager: ['trackAdded', 'trackDeleted'] });
 	});
 });
+
+describe('Event field validation', () => {
+	const valid = { source: 'loganne_tests', type: 'test', humanReadable: 'A test' };
+
+	for (const key of ['source', 'type', 'humanReadable']) {
+		it(`should reject a ${key} which isn't a string`, async () => {
+			for (const value of [{ toString: 1 }, ['a'], 1, true]) {
+				const res = await request(app).post('/events').send({ ...valid, [key]: value });
+				expect(res.statusCode).toEqual(400);
+			}
+			expect((await request(app).get('/events')).body).toEqual([]);
+		});
+	}
+
+	it('should discard webhooks supplied by the client', async () => {
+		const webhooks = { status: 'failure', all: { 'http://example.invalid/': { status: 'failure', attempts: [] } } };
+		const res = await request(app).post('/events').send({ ...valid, webhooks });
+		expect(res.statusCode).toEqual(202);
+		const [event] = (await request(app).get('/events')).body;
+		expect(event.webhooks?.all?.['http://example.invalid/']).toBeUndefined();
+	});
+});
+
+describe('Loading stored events', () => {
+	it('should skip an invalid record and load the rest', async () => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+		const stored = { source: 'loganne_tests', type: 'test', humanReadable: 'kept', date: new Date() };
+		initEvents([{ ...stored, humanReadable: { toString: 1 } }, { ...stored }], false);
+		const events = (await request(app).get('/events')).body;
+		expect(events.map(event => event.humanReadable)).toEqual(['kept']);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('Skipping stored event'));
+		warn.mockRestore();
+	});
+});
