@@ -33,11 +33,16 @@ export function startup(httpServer, app, verifySessionToken) {
 		clientTracking: true,
 		server: httpServer,
 		path: '/stream',
+		// Clients have nothing to send, so don't buffer anything large from them
+		maxPayload: 1024,
 	});
 	server.on('listening', () => {
 		console.log(`WebSocketServer listening`);
 	});
 	server.on('connection', async (client, request) => {
+		// A malformed frame emits an error, which would otherwise end the process.  ws closes the connection itself.
+		client.on('error', error => console.warn("WebSocket client error", error.message));
+
 		const { authenticated, authorized } = await verifySessionToken(request.headers.cookie);
 		client.authenticated = authenticated && authorized;
 
