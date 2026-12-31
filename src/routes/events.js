@@ -6,7 +6,6 @@ import { getSummaryStatus, appendAttempt } from '../webhooks.js';
 import { createCooldownMiddleware } from '../rate-limit.js';
 import { recordPostEventsLatency } from '../saturation-metrics.js';
 import { recordProducer } from './producers.js';
-import { recordPostedBy } from '../posted-by.js';
 export const router = express.Router();
 
 /* Per-UUID cooldown for the per-event retry endpoint (60 seconds) */
@@ -53,21 +52,25 @@ export const DEFAULT_VIEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 let events = [];
 
 // Authentication isn't yet enforced on the POST endpoint.
-router.post('/', (req, res) => {
-	const startTime = performance.now();
-	let event;
+function validateSubmission(req, res, next) {
+	res.locals.startTime = performance.now();
 
 	// Check that the event data is valid
 	try {
-		event = validateEvent(req.body);
+		req.body = validateEvent(req.body);
 		// Delivery records are only ever written by this server
-		delete event.webhooks;
+		delete req.body.webhooks;
 	} catch (validationError) {
 		return res
 			.status(400)
 			.setHeader("Content-Type", "text/plain")
 			.send(`Invalid event data: ${validationError}\n`);
 	}
+	next();
+}
+
+router.post('/', validateSubmission, (req, res, next) => req.app.auth(req, res, next), (req, res) => {
+	const event = req.body;
 
 	// Return a 202 response as early as possible to prevent blocking client unnecessarily
 	res
@@ -77,11 +80,7 @@ router.post('/', (req, res) => {
 
 	// Record latency immediately after res.send() so the `events-post-p99-ms`
 	// metric reflects client-perceived response time, not post-response work.
-	recordPostEventsLatency(performance.now() - startTime);
-
-	// Only records who sent the event; nothing is rejected yet
-	const client = req.app.identifyClient?.(req.headers.authorization) ?? null;
-	recordPostedBy(event, client, req.app.webhooks?.getOwner(event.type) ?? null);
+	recordPostEventsLatency(performance.now() - res.locals.startTime);
 
 	events.unshift(event);
 	trimEvents();

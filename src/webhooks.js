@@ -9,21 +9,15 @@ export const SECOND_RETRY_DELAY_MS = 5 * 60 * 1000;
  * in consumerTokens for its hostname. Throws if any hostname is unmapped — an
  * unmapped hostname causes getAuthHeader() to return null, which results in
  * every delivery to that subscriber failing with HTTP 401.
- * Also throws if any event type with a subscriber has no entry in eventOwners.
  *
  * Call this at startup (before creating a Webhooks instance) so misconfiguration
  * is caught immediately rather than silently producing permanent 401s.
  */
 export function validateWebhooksConfig(config) {
-	const { consumerTokens = {}, eventOwners = {}, ...eventConfigs } = config;
-	const unownedTypes = Object.entries(eventConfigs)
-		.filter(([type, urls]) => urls.length > 0 && !Object.hasOwn(eventOwners, type))
-		.map(([type]) => type);
-	if (unownedTypes.length > 0) {
-		throw new Error(`Webhook config validation failed: the following event types have subscribers but no owner: ${unownedTypes.sort().join(', ')}`);
-	}
+	const { consumerTokens = {}, ...eventConfigs } = config;
 	const missingHostnames = new Set();
 	for (const urls of Object.values(eventConfigs)) {
+		if (!Array.isArray(urls)) continue;
 		for (const url of urls) {
 			try {
 				const { hostname } = new URL(url);
@@ -56,7 +50,7 @@ export class Webhooks {
 	 *   KEY_LUCOS_ARACHNE → lucos_arachne
 	 */
 	listAllSystems() {
-		const { consumerTokens = {}, eventOwners, ...eventConfigs } = this.eventConfig;
+		const { consumerTokens = {}, ...eventConfigs } = this.eventConfig;
 
 		const hostnames = new Set();
 		for (const urls of Object.values(eventConfigs)) {
@@ -76,14 +70,6 @@ export class Webhooks {
 		}
 
 		return [...systems].sort();
-	}
-
-	/**
-	 * Returns the system which owns an event type, or null if it has no owner.
-	 */
-	getOwner(type) {
-		const { eventOwners = {} } = this.eventConfig;
-		return Object.hasOwn(eventOwners, type) ? eventOwners[type] : null;
 	}
 
 	/**
@@ -121,9 +107,7 @@ export class Webhooks {
 	}
 
 	trigger(event, stateChange) {
-		// The type is free text, so it could name a non-subscription key such as consumerTokens
-		const subscribers = Object.hasOwn(this.eventConfig, event.type) ? this.eventConfig[event.type] : null;
-		const hooks = Array.isArray(subscribers) ? subscribers : [];
+		const hooks = this.eventConfig[event.type] || [];
 		event.webhooks = { all: {} };
 		summariseStatus();
 

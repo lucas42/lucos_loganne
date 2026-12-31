@@ -5,6 +5,8 @@ const AITHNE_ORIGIN = process.env.AITHNE_ORIGIN ?? 'https://aithne.l42.eu';
 export { AITHNE_ORIGIN };
 
 const REQUIRED_SCOPE = 'loganne:use';
+const WRITE_SCOPE = 'loganne:write';
+const LOG_FIELD_MAX = 100;
 
 const hashKey = key => createHash('sha256').update(key).digest();
 
@@ -32,6 +34,27 @@ function parseClientKeys(clientKeys) {
 }
 
 /**
+ * Sets postedBy on a submitted event: the client's system if it passes every rule,
+ * otherwise null, with the failure logged.  Nothing is rejected yet.
+ */
+function recordPostedBy(event, client) {
+	let failedRule = null;
+	if (!client?.scopes?.includes(WRITE_SCOPE)) failedRule = `1 (valid key with ${WRITE_SCOPE})`;
+	else if (event.source !== client.system) failedRule = '2 (source matches key)';
+
+	// Some consumers match JSON keys case-insensitively, so drop any other spelling
+	for (const key of Object.keys(event)) {
+		if (key.toUpperCase() === 'POSTEDBY') delete event[key];
+	}
+	event.postedBy = failedRule ? null : client.system;
+
+	if (!failedRule) return;
+	// source and type are free text, so are cut short and escaped
+	const [source, type] = [event.source, event.type].map(value => JSON.stringify(value.slice(0, LOG_FIELD_MAX)));
+	console.warn(`Event would be rejected: source=${source} type=${type} failed rule ${failedRule}`);
+}
+
+/**
  * Build this service's session-auth functions, closing over a single
  * locally-scoped aithne client — no module-level mutable singleton, no
  * exported runtime verifier setter. Production (index.js) calls this once
@@ -50,18 +73,11 @@ export function createAuthMiddleware(config) {
 	const aithne = createAithneClient(config);
 
 	const clientKeyEntries = parseClientKeys(process.env.CLIENT_KEYS || '');
-	function findClientKey(token) {
-		const tokenHash = hashKey(token);
+	/** Returns the client whose key is sent as a bearer token, or undefined */
+	function findClient(authHeader) {
+		if (!authHeader?.startsWith('Bearer ')) return undefined;
+		const tokenHash = hashKey(authHeader.slice(7));
 		return clientKeyEntries.find(entry => timingSafeEqual(entry.keyHash, tokenHash));
-	}
-
-	/**
-	 * Returns the client key sent as a bearer token in an Authorization header, or null.
-	 * Doesn't enforce anything.
-	 */
-	function identifyClient(authHeader) {
-		if (!authHeader?.startsWith('Bearer ')) return null;
-		return findClientKey(authHeader.slice(7)) ?? null;
 	}
 
 	/**
@@ -90,6 +106,10 @@ export function createAuthMiddleware(config) {
 	/**
 	 * Express middleware for checking authentication.
 	 *
+	 * Submitting an event (the POST / route) doesn't require authentication yet:
+	 * it only records who sent it, and always proceeds.  It expects req.body to be
+	 * a valid event.
+	 *
 	 * Two top-level paths:
 	 *
 	 * 1. Bearer / CLIENT_KEYS (machine clients). 401 if the token isn't a known
@@ -106,11 +126,15 @@ export function createAuthMiddleware(config) {
 	 *       only (open-redirect guard) and validated by aithne.loginUrl().
 	 */
 	async function middleware(req, res, next) {
+		if (req.method === 'POST' && req.route?.path === '/') {
+			recordPostedBy(req.body, findClient(req.headers.authorization));
+			return next();
+		}
 
 		// ── Bearer / machine path ─────────────────────────────────────────────
 		const authHeader = req.headers.authorization;
 		if (authHeader && authHeader.startsWith('Bearer ')) {
-			const client = identifyClient(authHeader);
+			const client = findClient(authHeader);
 			if (!client) {
 				return res.status(401)
 					.setHeader('Content-Type', 'text/plain')
@@ -157,7 +181,7 @@ export function createAuthMiddleware(config) {
 		return res.redirect(302, aithne.loginUrl(returnUrl));
 	}
 
-	return { middleware, verifySessionToken, identifyClient };
+	return { middleware, verifySessionToken };
 }
 
 /**

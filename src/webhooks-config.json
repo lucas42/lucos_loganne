@@ -7,26 +7,6 @@
 		"monitoring.l42.eu": "KEY_LUCOS_MONITORING",
 		"media-api.l42.eu": "KEY_LUCOS_MEDIA_METADATA_API"
 	},
-	"eventOwners": {
-		"itemCreated": "lucos_eolas",
-		"itemUpdated": "lucos_eolas",
-		"itemDeleted": "lucos_eolas",
-		"itemMerged": "lucos_eolas",
-		"contactCreated": "lucos_contacts",
-		"contactUpdated": "lucos_contacts",
-		"contactDeleted": "lucos_contacts",
-		"contactLinked": "lucos_contacts",
-		"albumCreated": "lucos_media_metadata_api",
-		"albumUpdated": "lucos_media_metadata_api",
-		"albumDeleted": "lucos_media_metadata_api",
-		"trackAdded": "lucos_media_metadata_api",
-		"trackUpdated": "lucos_media_metadata_api",
-		"trackDeleted": "lucos_media_metadata_api",
-		"collectionCreated": "lucos_media_metadata_api",
-		"collectionUpdated": "lucos_media_metadata_api",
-		"collectionDeleted": "lucos_media_metadata_api",
-		"deploySystem": "lucos_deploy_orb"
-	},
 	"albumCreated": [
 		"https://arachne.l42.eu/webhook"
 	],
