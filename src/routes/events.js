@@ -6,6 +6,7 @@ import { getSummaryStatus, appendAttempt } from '../webhooks.js';
 import { createCooldownMiddleware } from '../rate-limit.js';
 import { recordPostEventsLatency } from '../saturation-metrics.js';
 import { recordProducer } from './producers.js';
+import { recordPostedBy } from '../posted-by.js';
 export const router = express.Router();
 
 /* Per-UUID cooldown for the per-event retry endpoint (60 seconds) */
@@ -51,7 +52,7 @@ export const DEFAULT_VIEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 let events = [];
 
-// No authentication on POST endpoint as there's no way of retreiving data from it.
+// Authentication isn't yet enforced on the POST endpoint.
 router.post('/', (req, res) => {
 	const startTime = performance.now();
 	let event;
@@ -77,6 +78,10 @@ router.post('/', (req, res) => {
 	// Record latency immediately after res.send() so the `events-post-p99-ms`
 	// metric reflects client-perceived response time, not post-response work.
 	recordPostEventsLatency(performance.now() - startTime);
+
+	// Only records who sent the event; nothing is rejected yet
+	const client = req.app.identifyClient?.(req.headers.authorization) ?? null;
+	recordPostedBy(event, client, req.app.webhooks?.getOwner(event.type) ?? null);
 
 	events.unshift(event);
 	trimEvents();

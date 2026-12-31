@@ -25,3 +25,5 @@ Send a POST request to the `/events` endpoint.  Include the following fields in 
 * __humanReadable__ _required_ - A description of the event which humans can easily understand
 * __date__ - The datetime when the event occured (formatted as RFC 2822 or unix __millisecond__ timestamp).  Defaults to the time the http request is proccessed.
 * __url__ _optional_ - A link to a human-readable page regarding the item which the event pertains to (**not** an API endpoint)
+
+Send your key as `Authorization: Bearer <key>`.  Events are still accepted without one, but each gets a `postedBy` field: the system the key belongs to, or `null` if it has no valid `loganne:write` key, its `source` isn't that system, or its type belongs to another system (see `eventOwners` in `src/webhooks-config.json`).  Any `postedBy` sent in the request is replaced.

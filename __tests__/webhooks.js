@@ -513,6 +513,7 @@ describe('attempt history — trigger()', () => {
 describe('validateWebhooksConfig', () => {
 	it('does not throw for a valid config where all subscriber hostnames have consumerTokens entries', () => {
 		expect(() => validateWebhooksConfig({
+			eventOwners: { trackUpdated: 'lucos_media_metadata_api' },
 			consumerTokens: {
 				'arachne.l42.eu': 'KEY_LUCOS_ARACHNE',
 				'ceol.l42.eu': 'KEY_LUCOS_MEDIA_MANAGER',
@@ -525,6 +526,7 @@ describe('validateWebhooksConfig', () => {
 	});
 	it('throws when a subscriber URL hostname has no consumerTokens entry', () => {
 		expect(() => validateWebhooksConfig({
+			eventOwners: { trackUpdated: 'lucos_media_metadata_api' },
 			consumerTokens: {
 				'arachne.l42.eu': 'KEY_LUCOS_ARACHNE',
 			},
@@ -536,6 +538,7 @@ describe('validateWebhooksConfig', () => {
 	});
 	it('deduplicates hostnames in the error message when the same host appears in multiple events', () => {
 		expect(() => validateWebhooksConfig({
+			eventOwners: { trackUpdated: 'lucos_media_metadata_api', trackDeleted: 'lucos_media_metadata_api' },
 			consumerTokens: {},
 			trackUpdated: ['https://orphan.l42.eu/webhook'],
 			trackDeleted: ['https://orphan.l42.eu/webhook'],

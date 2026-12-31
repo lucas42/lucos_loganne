@@ -56,6 +56,15 @@ export function createAuthMiddleware(config) {
 	}
 
 	/**
+	 * Returns the client key sent as a bearer token in an Authorization header, or null.
+	 * Doesn't enforce anything.
+	 */
+	function identifyClient(authHeader) {
+		if (!authHeader?.startsWith('Bearer ')) return null;
+		return findClientKey(authHeader.slice(7)) ?? null;
+	}
+
+	/**
 	 * Verify the aithne_session JWT from a cookie header string.
 	 * Returns an object with:
 	 *   - authenticated: true if the JWT signature/claims are valid
@@ -101,7 +110,7 @@ export function createAuthMiddleware(config) {
 		// ── Bearer / machine path ─────────────────────────────────────────────
 		const authHeader = req.headers.authorization;
 		if (authHeader && authHeader.startsWith('Bearer ')) {
-			const client = findClientKey(authHeader.slice(7));
+			const client = identifyClient(authHeader);
 			if (!client) {
 				return res.status(401)
 					.setHeader('Content-Type', 'text/plain')
@@ -148,7 +157,7 @@ export function createAuthMiddleware(config) {
 		return res.redirect(302, aithne.loginUrl(returnUrl));
 	}
 
-	return { middleware, verifySessionToken };
+	return { middleware, verifySessionToken, identifyClient };
 }
 
 /**

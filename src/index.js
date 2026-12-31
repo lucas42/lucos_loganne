@@ -27,6 +27,7 @@ const auth = createAuthMiddleware({
   environment: process.env.ENVIRONMENT,
 });
 app.auth = auth.middleware;
+app.identifyClient = auth.identifyClient;
 
 const server = app.listen(port, function () {
   console.log('App listening on port ' + port);
