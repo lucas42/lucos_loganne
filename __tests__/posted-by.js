@@ -73,6 +73,16 @@ describe('postedBy', () => {
 		expect((await post('dnskey', { source: 'lucos_dns', postedBy: 'lucos_eolas' })).postedBy).toEqual('lucos_dns');
 	});
 
+	it('drops other spellings of postedBy', async () => {
+		const event = await post(null, { source: 'lucos_dns', PostedBy: 'lucos_eolas', POSTEDBY: 'lucos_eolas' });
+		expect(Object.keys(event).filter(key => key.toLowerCase() === 'postedby')).toEqual(['postedBy']);
+	});
+
+	it('escapes source and type in the missing level warning', async () => {
+		await post(null, { source: 'a\nb', type: 'c\nd', level: undefined });
+		expect(warn).toHaveBeenCalledWith('Event missing level, defaulting to routine: type="c\\nd", source="a\\nb"');
+	});
+
 	it('logs only the escaped, shortened source and type', async () => {
 		await post('wrongkey', { source: 'a\nb', type: 'x'.repeat(200), humanReadable: 'secret detail' });
 		expect(rejections()).toEqual([`Event would be rejected: source="a\\nb" type="${'x'.repeat(100)}" failed rule 1 (valid key with loganne:write)`]);

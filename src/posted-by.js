@@ -26,6 +26,10 @@ export function failedRule(client, event, owner) {
  */
 export function recordPostedBy(event, client, owner) {
 	const rule = failedRule(client, event, owner);
+	// Some consumers match JSON keys case-insensitively, so drop any other spelling
+	for (const key of Object.keys(event)) {
+		if (key.toLowerCase() === 'postedby') delete event[key];
+	}
 	event.postedBy = rule ? null : client.system;
 	if (!rule) return;
 	// source and type are free text, so are cut short and escaped
