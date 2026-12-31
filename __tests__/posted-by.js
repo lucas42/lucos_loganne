@@ -74,8 +74,8 @@ describe('postedBy', () => {
 	});
 
 	it('drops other spellings of postedBy', async () => {
-		const event = await post(null, { source: 'lucos_dns', PostedBy: 'lucos_eolas', POSTEDBY: 'lucos_eolas' });
-		expect(Object.keys(event).filter(key => key.toLowerCase() === 'postedby')).toEqual(['postedBy']);
+		const event = await post(null, { source: 'lucos_dns', PostedBy: 'lucos_eolas', POSTEDBY: 'lucos_eolas', 'po\u017ftedBy': 'lucos_eolas' });
+		expect(Object.keys(event).filter(key => key.toUpperCase() === 'POSTEDBY')).toEqual(['postedBy']);
 	});
 
 	it('escapes source and type in the missing level warning', async () => {
