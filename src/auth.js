@@ -126,7 +126,7 @@ export function createAuthMiddleware(config) {
 	 *       only (open-redirect guard) and validated by aithne.loginUrl().
 	 */
 	async function middleware(req, res, next) {
-		if (req.method === 'POST' && req.route?.path === '/') {
+		if (req.method === 'POST' && req.baseUrl?.toLowerCase() === '/events' && req.route?.path === '/') {
 			recordPostedBy(req.body, findClient(req.headers.authorization));
 			return next();
 		}
