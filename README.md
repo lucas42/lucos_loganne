@@ -27,3 +27,5 @@ Send a POST request to the `/events` endpoint.  Include the following fields in 
 * __url__ _optional_ - A link to a human-readable page regarding the item which the event pertains to (**not** an API endpoint)
 
 Send your key as `Authorization: Bearer <key>`.  Events are still accepted without one, but each gets a `postedBy` field: the system the key belongs to, or `null` if it has no valid `loganne:write` key or its `source` isn't that system.  Any `postedBy` sent in the request is replaced.
+
+Agents can instead send a token from aithne in the same header.  The agent needs the `loganne:write` scope, and the event's `source` must be the token's `sub`.  Aithne tokens are only accepted as bearer tokens on this route, and one in a cookie doesn't count.
