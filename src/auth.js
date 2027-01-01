@@ -81,6 +81,24 @@ export function createAuthMiddleware(config) {
 	}
 
 	/**
+	 * Returns a client for the agent whose aithne token is sent as a bearer
+	 * token, or undefined.  Only for submitting events.
+	 */
+	async function findAgent(authHeader) {
+		if (!authHeader?.startsWith('Bearer ')) return undefined;
+		// No required scope, as the library's check would also accept render-ui in development
+		const { outcome, payload, error } = await aithne.verifyToken(authHeader.slice(7));
+		if (outcome === 'unavailable') {
+			console.error('Could not check a bearer token, as aithne can\'t be reached:', error.message);
+		} else if (outcome === 'unauthenticated') {
+			console.warn('Bearer token is not a known key or a valid aithne token:', error?.message);
+		}
+		// sub only names an agent: for a person it's a contact ID
+		if (outcome !== 'authorized' || payload.principal_class !== 'agent' || !payload.sub) return undefined;
+		return { system: payload.sub, scopes: Array.isArray(payload.scopes) ? payload.scopes : [] };
+	}
+
+	/**
 	 * Verify the aithne_session JWT from a cookie header string.
 	 * Returns an object with:
 	 *   - authenticated: true if the JWT signature/claims are valid
@@ -108,13 +126,14 @@ export function createAuthMiddleware(config) {
 	 *
 	 * Submitting an event (the POST / route) doesn't require authentication yet:
 	 * it only records who sent it, and always proceeds.  It expects req.body to be
-	 * a valid event.
+	 * a valid event.  The sender is a client key, or failing that an agent's aithne
+	 * token.  Only the Authorization header counts, never a cookie.
 	 *
-	 * Two top-level paths:
+	 * Every other route has two top-level paths:
 	 *
 	 * 1. Bearer / CLIENT_KEYS (machine clients). 401 if the token isn't a known
 	 *    key; 403 if the key has scopes which don't include loganne:use. Never
-	 *    reads cookies or touches aithne.
+	 *    reads cookies or touches aithne, so aithne tokens get a 401 here.
 	 *
 	 * 2. Cookie / session (human browser clients) — three-branch pattern per
 	 *    consumer-migration-guide C2:
@@ -127,7 +146,8 @@ export function createAuthMiddleware(config) {
 	 */
 	async function middleware(req, res, next) {
 		if (req.method === 'POST' && req.baseUrl?.toLowerCase() === '/events' && req.route?.path === '/') {
-			recordPostedBy(req.body, findClient(req.headers.authorization));
+			const { authorization } = req.headers;
+			recordPostedBy(req.body, findClient(authorization) ?? await findAgent(authorization));
 			return next();
 		}
 
