@@ -98,7 +98,9 @@ html {
 #events > li[data-source ^= lucos_eolas]:before {
 	content: "📚";
 }
-#events > li[data-source ^= lucos_agent]:before {
+#events > li[data-source ^= lucos_agent]:before,
+#events > li[data-source = lucos-site-reliability]:before,
+#events > li[data-source = lucos-system-administrator]:before {
 	content: "🤖";
 }
 #events > li[data-source ^= lucos_photos]:before {
