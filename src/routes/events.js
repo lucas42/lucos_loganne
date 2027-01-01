@@ -51,22 +51,26 @@ export const DEFAULT_VIEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 let events = [];
 
-// No authentication on POST endpoint as there's no way of retreiving data from it.
-router.post('/', (req, res) => {
-	const startTime = performance.now();
-	let event;
+// Authentication isn't yet enforced on the POST endpoint.
+function validateSubmission(req, res, next) {
+	res.locals.startTime = performance.now();
 
 	// Check that the event data is valid
 	try {
-		event = validateEvent(req.body);
+		req.body = validateEvent(req.body);
 		// Delivery records are only ever written by this server
-		delete event.webhooks;
+		delete req.body.webhooks;
 	} catch (validationError) {
 		return res
 			.status(400)
 			.setHeader("Content-Type", "text/plain")
 			.send(`Invalid event data: ${validationError}\n`);
 	}
+	next();
+}
+
+router.post('/', validateSubmission, (req, res, next) => req.app.auth(req, res, next), (req, res) => {
+	const event = req.body;
 
 	// Return a 202 response as early as possible to prevent blocking client unnecessarily
 	res
@@ -76,7 +80,7 @@ router.post('/', (req, res) => {
 
 	// Record latency immediately after res.send() so the `events-post-p99-ms`
 	// metric reflects client-perceived response time, not post-response work.
-	recordPostEventsLatency(performance.now() - startTime);
+	recordPostEventsLatency(performance.now() - res.locals.startTime);
 
 	events.unshift(event);
 	trimEvents();
