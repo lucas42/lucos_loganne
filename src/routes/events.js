@@ -51,15 +51,22 @@ export const DEFAULT_VIEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 let events = [];
 
-// Authentication isn't yet enforced on the POST endpoint.
-function validateSubmission(req, res, next) {
+function startTimer(req, res, next) {
 	res.locals.startTime = performance.now();
+	next();
+}
 
+function validateSubmission(req, res, next) {
 	// Check that the event data is valid
 	try {
 		req.body = validateEvent(req.body);
 		// Delivery records are only ever written by this server
 		delete req.body.webhooks;
+		// So is who sent it.  Some consumers match JSON keys case-insensitively, so drop any other spelling
+		for (const key of Object.keys(req.body)) {
+			if (key.toUpperCase() === 'POSTEDBY') delete req.body[key];
+		}
+		req.body.postedBy = res.locals.postedBy;
 	} catch (validationError) {
 		return res
 			.status(400)
@@ -69,7 +76,8 @@ function validateSubmission(req, res, next) {
 	next();
 }
 
-router.post('/', validateSubmission, (req, res, next) => req.app.auth(req, res, next), (req, res) => {
+// The sender is checked first, so a rejected event goes no further
+router.post('/', startTimer, (req, res, next) => req.app.auth(req, res, next), validateSubmission, (req, res) => {
 	const event = req.body;
 
 	// Return a 202 response as early as possible to prevent blocking client unnecessarily
@@ -176,7 +184,8 @@ router.use((req, res, next) => req.app.auth(req, res, next));
 
 router.post('/retry-webhooks', async (req, res) => {
 	// Events are stored newest-first; retry oldest-first so earlier failures are resolved first.
-	const failedEvents = events.filter(e => e.webhooks?.status === 'failure').reverse();
+	// Events without a postedBy were never authenticated, so aren't resent
+	const failedEvents = events.filter(e => e.webhooks?.status === 'failure' && e.postedBy).reverse();
 
 	let retriedCount = 0;
 	for (const event of failedEvents) {
@@ -196,6 +205,9 @@ router.post('/:uuid/retry-webhooks', async (req, res) => {
 	const event = events.find(e => e.uuid === req.params.uuid);
 	if (!event) {
 		return res.status(404).setHeader("Content-Type", "text/plain").send("Event not found\n");
+	}
+	if (!event.postedBy) {
+		return res.status(403).setHeader("Content-Type", "text/plain").send("This event has no postedBy, so its webhooks can't be retried\n");
 	}
 
 	function stateChange() {

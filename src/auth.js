@@ -34,24 +34,25 @@ function parseClientKeys(clientKeys) {
 }
 
 /**
- * Sets postedBy on a submitted event: the client's system if it passes every rule,
- * otherwise null, with the failure logged.  Nothing is rejected yet.
+ * Checks whether a client may submit an event.  Returns undefined if it may,
+ * or why not.  The client is null if its token couldn't be checked.  The event
+ * hasn't been validated yet, so may be anything.
  */
-function recordPostedBy(event, client) {
-	let failedRule = null;
-	if (!client?.scopes?.includes(WRITE_SCOPE)) failedRule = `1 (valid key with ${WRITE_SCOPE})`;
-	else if (event.source !== client.system) failedRule = '2 (source matches key)';
+function checkSender(event, client) {
+	if (client === null) return { status: 503, reason: 'token could not be checked', message: 'Your token can\'t be checked, as aithne can\'t be reached' };
+	if (!client) return { status: 401, reason: 'no valid key', message: 'Unauthorized' };
+	if (!client.scopes?.includes(WRITE_SCOPE)) return { status: 403, reason: `no ${WRITE_SCOPE} scope`, message: `Forbidden: this requires the ${WRITE_SCOPE} scope` };
+	if (event?.source !== client.system) return { status: 403, reason: 'source does not match key', message: `Forbidden: source must be ${client.system}` };
+}
 
-	// Some consumers match JSON keys case-insensitively, so drop any other spelling
-	for (const key of Object.keys(event)) {
-		if (key.toUpperCase() === 'POSTEDBY') delete event[key];
-	}
-	event.postedBy = failedRule ? null : client.system;
-
-	if (!failedRule) return;
+function rejectEvent(res, event, { status, reason, message }) {
 	// source and type are free text, so are cut short and escaped
-	const [source, type] = [event.source, event.type].map(value => JSON.stringify(value.slice(0, LOG_FIELD_MAX)));
-	console.warn(`Event would be rejected: source=${source} type=${type} failed rule ${failedRule}`);
+	const [source, type] = [event?.source, event?.type].map(value => JSON.stringify(typeof value === 'string' ? value.slice(0, LOG_FIELD_MAX) : null));
+	console.warn(`Event rejected with ${status}: source=${source} type=${type} reason: ${reason}`);
+	if (status === 401) res.setHeader('WWW-Authenticate', 'Bearer');
+	return res.status(status)
+		.setHeader('Content-Type', 'text/plain')
+		.send(`${message}\n`);
 }
 
 /**
@@ -82,7 +83,8 @@ export function createAuthMiddleware(config) {
 
 	/**
 	 * Returns a client for the agent whose aithne token is sent as a bearer
-	 * token, or undefined.  Only for submitting events.
+	 * token, undefined if there isn't one, or null if the token can't be checked
+	 * as aithne can't be reached.  Only for submitting events.
 	 */
 	async function findAgent(authHeader) {
 		if (!authHeader?.startsWith('Bearer ')) return undefined;
@@ -90,6 +92,7 @@ export function createAuthMiddleware(config) {
 		const { outcome, payload, error } = await aithne.verifyToken(authHeader.slice(7));
 		if (outcome === 'unavailable') {
 			console.error('Could not check a bearer token, as aithne can\'t be reached:', error.message);
+			return null;
 		} else if (outcome === 'unauthenticated') {
 			console.warn('Bearer token is not a known key or a valid aithne token:', error?.message);
 		}
@@ -124,10 +127,10 @@ export function createAuthMiddleware(config) {
 	/**
 	 * Express middleware for checking authentication.
 	 *
-	 * Submitting an event (the POST / route) doesn't require authentication yet:
-	 * it only records who sent it, and always proceeds.  It expects req.body to be
-	 * a valid event.  The sender is a client key, or failing that an agent's aithne
-	 * token.  Only the Authorization header counts, never a cookie.
+	 * Submitting an event (the POST / route) requires loganne:write, and the
+	 * event's source must be the sender.  The sender is a client key, or failing
+	 * that an agent's aithne token.  Only the Authorization header counts, never a
+	 * cookie.  The sender is left in res.locals.postedBy.
 	 *
 	 * Every other route has two top-level paths:
 	 *
@@ -147,7 +150,10 @@ export function createAuthMiddleware(config) {
 	async function middleware(req, res, next) {
 		if (req.method === 'POST' && req.baseUrl?.toLowerCase() === '/events' && req.route?.path === '/') {
 			const { authorization } = req.headers;
-			recordPostedBy(req.body, findClient(authorization) ?? await findAgent(authorization));
+			const client = findClient(authorization) ?? await findAgent(authorization);
+			const rejection = checkSender(req.body, client);
+			if (rejection) return rejectEvent(res, req.body, rejection);
+			res.locals.postedBy = client.system;
 			return next();
 		}
 

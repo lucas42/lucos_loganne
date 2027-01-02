@@ -49,10 +49,17 @@ function token(claims = {}, { key = privateKey, issuer = origin } = {}) {
 	return `${signed}.${sign('sha256', Buffer.from(signed), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
 }
 
-async function post(headers, source = 'test-agent') {
-	const res = await request(app).post('/events').set(headers).send({ source, type: 'test', humanReadable: 'Test event', level: 'routine' });
+const send = (headers, source = 'test-agent') => request(app).post('/events').set(headers).send({ source, type: 'test', humanReadable: 'Test event', level: 'routine' });
+async function post(headers, source) {
+	const res = await send(headers, source);
 	expect(res.statusCode).toEqual(202);
 	return getEvents()[0];
+}
+/** Returns the status an event was rejected with, checking it wasn't stored */
+async function rejected(headers, source) {
+	const res = await send(headers, source);
+	expect(getEvents()).toEqual([]);
+	return res.statusCode;
 }
 const bearer = value => ({ Authorization: `Bearer ${value}` });
 const logged = () => JSON.stringify([...warn.mock.calls, ...error.mock.calls]);
@@ -64,40 +71,40 @@ describe('agent tokens on POST /events', () => {
 	});
 
 	it.each([
-		['no loganne:write', () => token({ scopes: ['loganne:use'] }), 'failed rule 1'],
-		['a person', () => token({ sub: '1', principal_class: 'human' }), 'failed rule 1'],
-		['an expired token', () => token({ exp: Math.floor(Date.now() / 1000) - 300 }), 'exp'],
-		['a token signed with another key', () => token({}, { key: otherKey }), 'signature verification failed'],
-		['a token from another issuer', () => token({}, { issuer: 'https://elsewhere.example' }), 'iss'],
-		['a token which is not a JWT', () => 'nonsense', 'not a known key or a valid aithne token'],
-	])('records null for %s', async (_, makeToken, reason) => {
+		['no loganne:write', 403, () => token({ scopes: ['loganne:use'] }), 'no loganne:write scope'],
+		['a person', 401, () => token({ sub: '1', principal_class: 'human' }), 'no valid key'],
+		['an expired token', 401, () => token({ exp: Math.floor(Date.now() / 1000) - 300 }), 'exp'],
+		['a token signed with another key', 401, () => token({}, { key: otherKey }), 'signature verification failed'],
+		['a token from another issuer', 401, () => token({}, { issuer: 'https://elsewhere.example' }), 'iss'],
+		['a token which is not a JWT', 401, () => 'nonsense', 'not a known key or a valid aithne token'],
+	])('rejects %s with %i', async (_, status, makeToken, reason) => {
 		const value = makeToken();
-		expect((await post(bearer(value), value.includes('.') ? 'test-agent' : 'nonsense')).postedBy).toBeNull();
+		expect(await rejected(bearer(value), value.includes('.') ? 'test-agent' : 'nonsense')).toEqual(status);
 		expect(logged()).toContain(reason);
 		expect(logged()).not.toContain(value.includes('.') ? value.split('.')[2] : 'Bearer nonsense');
 	});
 
-	it('records null for a source which is not the agent', async () => {
-		expect((await post(bearer(token()), 'other-agent')).postedBy).toBeNull();
-		expect(logged()).toContain('failed rule 2');
+	it('rejects a source which is not the agent', async () => {
+		expect(await rejected(bearer(token()), 'other-agent')).toEqual(403);
+		expect(logged()).toContain('source does not match key');
 	});
 
 	it('does not accept render-ui in place of loganne:write in development', async () => {
 		app.auth = createAuthMiddleware({ origin, environment: 'development' }).middleware;
-		expect((await post(bearer(token({ scopes: ['render-ui'] })))).postedBy).toBeNull();
+		expect(await rejected(bearer(token({ scopes: ['render-ui'] })))).toEqual(403);
 	});
 
 	it('ignores a token in the cookie', async () => {
-		expect((await post({ Cookie: `aithne_session=${token()}` })).postedBy).toBeNull();
+		expect(await rejected({ Cookie: `aithne_session=${token()}` })).toEqual(401);
 	});
 
-	it('says when aithne cannot be reached', async () => {
+	it('answers 503 when aithne cannot be reached', async () => {
 		const closed = createServer();
 		const unreachable = await listen(closed);
 		await new Promise(resolve => closed.close(resolve));
 		app.auth = createAuthMiddleware({ origin: unreachable }).middleware;
 		const value = token({}, { issuer: unreachable });
-		expect((await post(bearer(value))).postedBy).toBeNull();
+		expect(await rejected(bearer(value))).toEqual(503);
 		expect(error.mock.calls[0][0]).toContain("aithne can't be reached");
 		expect(logged()).not.toContain(value.split('.')[2]);
 	});
