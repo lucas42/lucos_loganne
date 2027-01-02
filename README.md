@@ -26,6 +26,15 @@ Send a POST request to the `/events` endpoint.  Include the following fields in 
 * __date__ - The datetime when the event occured (formatted as RFC 2822 or unix __millisecond__ timestamp).  Defaults to the time the http request is proccessed.
 * __url__ _optional_ - A link to a human-readable page regarding the item which the event pertains to (**not** an API endpoint)
 
-Send your key as `Authorization: Bearer <key>`.  Events are still accepted without one, but each gets a `postedBy` field: the system the key belongs to, or `null` if it has no valid `loganne:write` key or its `source` isn't that system.  Any `postedBy` sent in the request is replaced.
+### Keys
+Every event needs a key, sent as `Authorization: Bearer <key>`.  A system gets its key by linking to lucos_loganne in lucos_creds with the `loganne:write` scope, and its events' `source` must be that system.  Each event is stored with a `postedBy` field, naming the sender.  Any `postedBy` sent in the request is replaced.
+
+An event is rejected, and neither stored nor sent anywhere, with:
+
+* `401` if there's no key, or it isn't recognised
+* `403` if the key doesn't have `loganne:write`, or `source` isn't the system it belongs to
+* `503` if an aithne token can't be checked, as aithne can't be reached
+
+Webhooks are only retried for events which have a `postedBy`.
 
 Agents can instead send a token from aithne in the same header.  The agent needs the `loganne:write` scope, and the event's `source` must be the token's `sub`.  Aithne tokens are only accepted as bearer tokens on this route, and one in a cookie doesn't count.

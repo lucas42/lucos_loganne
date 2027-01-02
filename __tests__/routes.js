@@ -637,14 +637,14 @@ describe("Retry webhooks endpoint", () => {
 	});
 	it('should return 400 when event has no failed webhooks', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'a0000000-0000-4000-8000-000000000001', webhooks: { status: 'success', all: { 'http://example.com': { status: 'success' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'a0000000-0000-4000-8000-000000000001', webhooks: { status: 'success', all: { 'http://example.com': { status: 'success' } } } },
 		], false);
 		const res = await request(app).post('/events/a0000000-0000-4000-8000-000000000001/retry-webhooks');
 		expect(res.statusCode).toEqual(400);
 	});
 	it('should retry failed hooks and update webhook status on success', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'b0000000-0000-4000-8000-000000000002', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'b0000000-0000-4000-8000-000000000002', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
 		], false);
 
 		// Mock fetch to succeed
@@ -663,7 +663,7 @@ describe("Retry webhooks endpoint", () => {
 	});
 	it('should include Authorization header when retrying a hook with a configured consumer token', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000009', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000009', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
 		], false);
 
 		process.env.KEY_EXAMPLE = 'test-token-123';
@@ -686,7 +686,7 @@ describe("Retry webhooks endpoint", () => {
 	});
 	it('should set webhook status to pending before retrying', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'd0000000-0000-4000-8000-000000000004', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'd0000000-0000-4000-8000-000000000004', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
 		], false);
 
 		const statusesSeen = [];
@@ -703,7 +703,7 @@ describe("Retry webhooks endpoint", () => {
 	});
 	it('should keep status as failure when retry also fails', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'c0000000-0000-4000-8000-000000000003', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'c0000000-0000-4000-8000-000000000003', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
 		], false);
 
 		// Mock fetch to fail again
@@ -721,7 +721,7 @@ describe("Retry webhooks endpoint", () => {
 	});
 	it('should return 429 if the same event is retried within the cooldown window', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'f0000000-0000-4000-8000-000000000001', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'f0000000-0000-4000-8000-000000000001', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
 		], false);
 
 		global.fetch = jest.fn().mockResolvedValue({ ok: true });
@@ -737,8 +737,8 @@ describe("Retry webhooks endpoint", () => {
 	});
 	it('should allow retrying different events independently within the cooldown window', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'event A', date: new Date(), uuid: 'f0000000-0000-4000-8000-000000000002', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'event B', date: new Date(), uuid: 'f0000000-0000-4000-8000-000000000003', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'event A', date: new Date(), uuid: 'f0000000-0000-4000-8000-000000000002', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'event B', date: new Date(), uuid: 'f0000000-0000-4000-8000-000000000003', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
 		], false);
 
 		global.fetch = jest.fn().mockResolvedValue({ ok: true });
@@ -755,7 +755,7 @@ describe("Retry webhooks endpoint", () => {
 	it('should allow retrying after the cooldown window passes', async () => {
 		jest.useFakeTimers();
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'f0000000-0000-4000-8000-000000000004', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'f0000000-0000-4000-8000-000000000004', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
 		], false);
 
 		// Mock fetch to always fail so hooks remain in failure state after each retry,
@@ -953,7 +953,7 @@ describe("Bearer Token Auth", () => {
 describe("Bulk retry webhooks endpoint", () => {
 	it('should return 200 with retriedCount 0 when no events have failed webhooks', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000001', webhooks: { status: 'success', all: { 'http://example.com/hook': { status: 'success' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000001', webhooks: { status: 'success', all: { 'http://example.com/hook': { status: 'success' } } } },
 		], false);
 		const res = await request(app).post('/events/retry-webhooks');
 		expect(res.statusCode).toEqual(200);
@@ -961,9 +961,9 @@ describe("Bulk retry webhooks endpoint", () => {
 	});
 	it('should retry all failed events and report retriedCount', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event 1', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000002', webhooks: { status: 'failure', all: { 'http://example.com/hook1': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event 2', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000003', webhooks: { status: 'failure', all: { 'http://example.com/hook2': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000004', webhooks: { status: 'success', all: { 'http://example.com/hook3': { status: 'success' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event 1', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000002', webhooks: { status: 'failure', all: { 'http://example.com/hook1': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event 2', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000003', webhooks: { status: 'failure', all: { 'http://example.com/hook2': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000004', webhooks: { status: 'success', all: { 'http://example.com/hook3': { status: 'success' } } } },
 		], false);
 
 		global.fetch = jest.fn().mockResolvedValue({ ok: true });
@@ -980,7 +980,7 @@ describe("Bulk retry webhooks endpoint", () => {
 	});
 	it('should include Authorization header when bulk-retrying a hook with a configured consumer token', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000099', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000099', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'Server returned Bad Gateway' } } } },
 		], false);
 
 		process.env.KEY_EXAMPLE = 'test-token-456';
@@ -1003,7 +1003,7 @@ describe("Bulk retry webhooks endpoint", () => {
 	});
 	it('should not retry events where hooks have not failed', async () => {
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000005', webhooks: { status: 'success', all: { 'http://example.com/hook': { status: 'success' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'ok event', date: new Date(), uuid: 'e0000000-0000-4000-8000-000000000005', webhooks: { status: 'success', all: { 'http://example.com/hook': { status: 'success' } } } },
 		], false);
 
 		global.fetch = jest.fn();
@@ -1020,9 +1020,9 @@ describe("Bulk retry webhooks endpoint", () => {
 		const newDate = new Date(Date.now() - 1000).toISOString();
 		// initEvents expects newest-first order
 		initEvents([
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'newest', date: newDate, uuid: 'e2000000-0000-4000-8000-000000000001', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'middle', date: midDate, uuid: 'e2000000-0000-4000-8000-000000000002', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
-			{ source: 'loganne_tests', type: 'test', humanReadable: 'oldest', date: oldDate, uuid: 'e2000000-0000-4000-8000-000000000003', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'newest', date: newDate, uuid: 'e2000000-0000-4000-8000-000000000001', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'middle', date: midDate, uuid: 'e2000000-0000-4000-8000-000000000002', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
+			{ source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'oldest', date: oldDate, uuid: 'e2000000-0000-4000-8000-000000000003', webhooks: { status: 'failure', all: { 'http://example.com/hook': { status: 'failure', errorMessage: 'err' } } } },
 		], false);
 
 		const processedOrder = [];
@@ -1137,7 +1137,7 @@ describe('Manual retry — attempt history', () => {
 	it('should append a success attempt to attempts[] and preserve the prior failure on per-event retry', async () => {
 		initEvents([
 			{
-				source: 'loganne_tests', type: 'test', humanReadable: 'failed event',
+				source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event',
 				date: new Date(), uuid: 'a1000000-0000-4000-8000-000000000001',
 				webhooks: {
 					status: 'failure',
@@ -1171,7 +1171,7 @@ describe('Manual retry — attempt history', () => {
 	it('should append a failure attempt to attempts[] and preserve the prior failure on per-event retry that fails again', async () => {
 		initEvents([
 			{
-				source: 'loganne_tests', type: 'test', humanReadable: 'failed event',
+				source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'failed event',
 				date: new Date(), uuid: 'a1000000-0000-4000-8000-000000000002',
 				webhooks: {
 					status: 'failure',
@@ -1265,7 +1265,7 @@ describe('Backward compatibility — migrateHookRecord / migrateWebhookShape', (
 	it('initEvents migrates old-shape events loaded from disk on read', async () => {
 		initEvents([
 			{
-				source: 'loganne_tests', type: 'test', humanReadable: 'pre-migration event',
+				source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'pre-migration event',
 				date: new Date(Date.now() - 60 * 1000), // 1 minute ago — always within the 7-day view window
 				uuid: 'a2000000-0000-4000-8000-000000000001',
 				webhooks: {
@@ -1297,7 +1297,7 @@ describe('Backward compatibility — migrateHookRecord / migrateWebhookShape', (
 	it('webhook-error-rate check still works correctly after migration', async () => {
 		initEvents([
 			{
-				source: 'loganne_tests', type: 'test', humanReadable: 'pre-migration failure',
+				source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'pre-migration failure',
 				date: new Date(),
 				uuid: 'a2000000-0000-4000-8000-000000000002',
 				webhooks: {
@@ -1306,7 +1306,7 @@ describe('Backward compatibility — migrateHookRecord / migrateWebhookShape', (
 				},
 			},
 			{
-				source: 'loganne_tests', type: 'test', humanReadable: 'ok event',
+				source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'ok event',
 				date: new Date(),
 				uuid: 'a2000000-0000-4000-8000-000000000003',
 				webhooks: { status: 'success', all: { 'http://example.com/hook': { status: 'success', durationMs: 10 } } },
@@ -1374,7 +1374,7 @@ describe('Producers Endpoint', () => {
 });
 
 describe('Event field validation', () => {
-	const valid = { source: 'loganne_tests', type: 'test', humanReadable: 'A test' };
+	const valid = { source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'A test' };
 
 	for (const key of ['source', 'type', 'humanReadable']) {
 		it(`should reject a ${key} which isn't a string`, async () => {
@@ -1398,7 +1398,7 @@ describe('Event field validation', () => {
 describe('Loading stored events', () => {
 	it('should skip an invalid record and load the rest', async () => {
 		const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-		const stored = { source: 'loganne_tests', type: 'test', humanReadable: 'kept', date: new Date() };
+		const stored = { source: 'loganne_tests', postedBy: 'loganne_tests', type: 'test', humanReadable: 'kept', date: new Date() };
 		initEvents([{ ...stored, humanReadable: { toString: 1 } }, { ...stored }], false);
 		const events = (await request(app).get('/events')).body;
 		expect(events.map(event => event.humanReadable)).toEqual(['kept']);
